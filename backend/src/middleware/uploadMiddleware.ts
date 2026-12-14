@@ -15,8 +15,15 @@ const portfolioUploadPath = path.join(
     "portfolio"
 );
 
+const paymentUploadPath = path.join(
+    process.cwd(),
+    "uploads",
+    "payment-proofs"
+);
+
 fs.mkdirSync(privateUploadPath, { recursive: true });
 fs.mkdirSync(portfolioUploadPath, { recursive: true });
+fs.mkdirSync(paymentUploadPath, { recursive: true });
 
 const privateFields = [
     "licenseDocument",
@@ -130,3 +137,26 @@ export const uploadPortfolioImages = multer({
         files: 10,
     },
 });
+export const uploadPaymentScreenshot = multer({
+    storage: multer.diskStorage({
+        destination: (_req, _file, callback) =>
+            callback(null, paymentUploadPath),
+        filename: createFilename,
+    }),
+    fileFilter: (_req, file, callback) => {
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+        ];
+
+        if (allowedTypes.includes(file.mimetype)) {
+            callback(null, true);
+        } else {
+            callback(new Error("Only JPG and PNG images are allowed."));
+        }
+    },
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 1,
+    },
+}).single("paymentScreenshot");

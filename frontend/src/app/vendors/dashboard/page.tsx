@@ -124,6 +124,23 @@ export default function VendorDashboardPage() {
                         </Link>
                     </div>
                     <div className="rounded-2xl border border-[#E8E1CC] bg-white p-6 shadow-sm">
+                       <p className="text-sm font-semibold uppercase tracking-wide text-[#C9A227]">
+                           Subscription
+                       </p>
+                       <h2 className="mt-3 text-xl font-semibold text-[#2B2B2B]">
+                          Subscription & Payments
+                       </h2>
+                       <p className="mt-2 text-sm text-gray-600">
+                           Choose your subscription plan, submit payment proof, and track your payment status.
+                       </p>
+                       <Link
+                          href={"/vendors/subscription"}
+                          className="mt-4 inline-block rounded-full border border-[#C9A227] px-5 py-2 text-sm font-medium text-[#2B2B2B] hover:bg-[#C9A227]"
+                       >
+                          Manage Subscription
+                       </Link>
+                    </div>
+                    <div className="rounded-2xl border border-[#E8E1CC] bg-white p-6 shadow-sm">
                         <p className="text-sm font-semibold uppercase tracking-wide text-[#C9A227]">
                             Account
                         </p>

@@ -74,6 +74,29 @@ model Vendor {
   
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
+  subscriptionStatus    String            @default("INACTIVE")
+  subscriptionPlan      String            @default("")
+  subscriptionExpiresAt DateTime?   
+  payments              VendorPayment[]
+}
+
+model VendorPayment {
+  id                          Int           @id @default(autoincrement())
+  vendorId                    Int
+  vendor                      Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  subscriptionPlan            String
+  amount                      Int
+  paymentReference            String        @unique
+  bankTransactionReference    String        @default("")
+  screenshotFilename          String        @default("")
+
+  status                      String        @default("AWAITING_PAYMENT")
+  adminNote                   String        @default("")
+
+  createdAt                   DateTime      @default(now())
+  submittedAt                 DateTime?
+  reviewedAt                  DateTime?     @map("reviewdAt")
 }
 
 model EventRequest {

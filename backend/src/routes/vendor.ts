@@ -1,4 +1,5 @@
-import { uploadVendorApplication } from "../middleware/uploadMiddleware.js";
+import { uploadVendorApplication, uploadPaymentScreenshot } from "../middleware/uploadMiddleware.js";
+import { randomBytes } from "crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -538,6 +539,9 @@ router.get("/vendors/me", requireVendor, async (req, res) => {
                 portfolioDescription: true,
                 portfolioImage: true,
                 status: true,
+                subscriptionStatus: true,
+                subscriptionPlan: true,
+                subscriptionExpiresAt: true,
             },
         });
         
@@ -1035,6 +1039,10 @@ router.get("/vendors/public", async (req, res) => {
         const vendors = await prisma.vendor.findMany({
             where: {
                 status: "Approved",
+                subscriptionStatus: "ACTIVE",
+                subscriptionExpiresAt: {
+                    gt: new Date(),
+                },
             },
             select: {
                 id: true,
@@ -1079,6 +1087,10 @@ router.get("/vendors/public/:id", async (req, res) => {
             where: {
                 id,
                 status: "Approved",
+                subscriptionStatus: "ACTIVE",
+                subscriptionExpiresAt: {
+                    gt: new Date(),
+                },
             },
             select: {
                 id: true,
@@ -1625,4 +1637,527 @@ router.get("/admin/vendors/:id/documents/:documentType",requireAdmin, async (req
         });
     }
 });
+
+router.post("/vendors/subscription/request", requireVendor, async (req, res) => {
+    try {
+        const authHeader = req.headers.authorization!;
+        const token = authHeader.split(" ")[1];
+        const secret = process.env.JWT_SECRET!;
+
+        const decoded = jwt.verify(token, secret) as {
+            vendorId: number;
+            role: string;
+        };
+
+        const vendor = await prisma.vendor.findUnique({
+            where: { id: decoded.vendorId },
+        });
+
+        if (!vendor || vendor.status !== "Approved") {
+            res.status(403).json({
+                success: false,
+                message: "Only approved vendors can request a subscription.",
+            });
+            return;
+        }
+
+        const { subscriptionPlan } = req.body;
+
+        const plans: Record<string, number> = {
+            MONTHLY: 800,
+            QUARTERLY: 2000,
+            YEARLY: 7000,
+        };
+
+        if (!subscriptionPlan || !plans[subscriptionPlan]) {
+            res.status(400).json({
+                success: false,
+                message: "Please select a valid subscription plan.",
+            });
+            return;
+        }
+
+        const existingPayment = await prisma.vendorPayment.findFirst({
+            where: {
+                vendorId: vendor.id,
+                status: {
+                    in: ["AWAITING_PAYMENT", "SUBMITTED"],
+                },
+            },
+            orderBy: {
+                createdAt: "desc",
+            },
+        });
+
+        if (existingPayment) {
+            res.status(200).json({
+                success: true,
+                message: "You already have an unfinished payment request.",
+                payment: existingPayment,
+            });
+            return;
+        }
+
+        const paymentReference =
+            `EA-${Date.now()}-${randomBytes(4).toString("hex").toUpperCase()}`;
+
+        const payment = await prisma.vendorPayment.create({
+            data: {
+                vendorId: vendor.id,
+                subscriptionPlan,
+                amount: plans[subscriptionPlan],
+                paymentReference,
+            },
+        });
+
+        res.status(201).json({
+            success: true,
+            message: "Subscription payment request created successfully.",
+            payment,
+        });
+    } catch (error) {
+        console.error("Failed to create payment request:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to create subscription payment request.",
+        });
+    }
+});
+
+router.post(
+    "/vendors/subscription/:paymentId/submit",
+    requireVendor,
+    uploadPaymentScreenshot,
+    async (req, res) => {
+        try {
+            const authHeader = req.headers.authorization!;
+            const token = authHeader.split(" ")[1];
+            const secret = process.env.JWT_SECRET!;
+
+            const decoded = jwt.verify(token, secret) as {
+                vendorId: number;
+                role: string;
+            };
+
+            const paymentId = Number(req.params.paymentId);
+            const { bankTransactionReference } = req.body;
+
+            if (!Number.isInteger(paymentId) || paymentId <= 0) {
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid payment request.",
+                });
+                return;
+            }
+
+            if (
+                !bankTransactionReference ||
+                typeof bankTransactionReference !== "string" ||
+                !bankTransactionReference.trim()
+            ) {
+                res.status(400).json({
+                    success: false,
+                    message: "Bank transaction reference is required.",
+                });
+                return;
+            }
+
+            if (!req.file) {
+                res.status(400).json({
+                    success: false,
+                    message: "Please upload your payment screenshot.",
+                });
+                return;
+            }
+
+            const payment = await prisma.vendorPayment.findFirst({
+                where: {
+                    id: paymentId,
+                    vendorId: decoded.vendorId,
+                },
+            });
+
+            if (!payment) {
+                fs.unlinkSync(req.file.path);
+
+                res.status(404).json({
+                    success: false,
+                    message: "Payment request not found.",
+                });
+                return;
+            }
+
+            if (payment.status !== "AWAITING_PAYMENT") {
+                fs.unlinkSync(req.file.path);
+
+                res.status(400).json({
+                    success: false,
+                    message: "This payment request cannot be submitted.",
+                });
+                return;
+            }
+
+            const updatedPayment = await prisma.vendorPayment.update({
+                where: { id: paymentId },
+                data: {
+                    bankTransactionReference:
+                        bankTransactionReference.trim(),
+                    screenshotFilename: req.file.filename,
+                    status: "SUBMITTED",
+                    submittedAt: new Date(),
+                },
+                select: {
+                    id: true,
+                    subscriptionPlan: true,
+                    amount: true,
+                    paymentReference: true,
+                    bankTransactionReference: true,
+                    status: true,
+                    submittedAt: true,
+                },
+            });
+
+            res.status(200).json({
+                success: true,
+                message: "Payment proof submitted successfully. Waiting for admin verification.",
+                payment: updatedPayment,
+            });
+        } catch (error) {
+            if (req.file && fs.existsSync(req.file.path)) {
+                fs.unlinkSync(req.file.path);
+            }
+
+            console.error("Failed to submit payment proof:", error);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to submit payment proof.",
+            });
+        }
+    }
+);
+router.get("/vendors/subscription", requireVendor, async (req, res) => {
+    try {
+        const authHeader = req.headers.authorization!;
+        const token = authHeader.split(" ")[1];
+        const secret = process.env.JWT_SECRET!;
+
+        const decoded = jwt.verify(token, secret) as {
+            vendorId: number;
+            role: string;
+        };
+
+        const vendor = await prisma.vendor.findUnique({
+            where: { id: decoded.vendorId },
+            select: {
+                subscriptionStatus: true,
+                subscriptionPlan: true,
+                subscriptionExpiresAt: true,
+            },
+        });
+
+        if (!vendor) {
+            res.status(404).json({
+                success: false,
+                message: "Vendor not found.",
+            });
+            return;
+        }
+
+        const latestPayment = await prisma.vendorPayment.findFirst({
+            where: { vendorId: decoded.vendorId },
+            orderBy: { createdAt: "desc" },
+            select: {
+                id: true,
+                subscriptionPlan: true,
+                amount: true,
+                paymentReference: true,
+                bankTransactionReference: true,
+                status: true,
+                adminNote: true,
+                createdAt: true,
+                submittedAt: true,
+                reviewedAt: true,
+            },
+        });
+
+        res.status(200).json({
+            success: true,
+            subscription: vendor,
+            payment: latestPayment,
+        });
+    } catch (error) {
+        console.error("Failed to fetch subscription:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to fetch subscription information.",
+        });
+    }
+});
+router.get("/admin/subscription-payments", requireAdmin, async (req, res) => {
+    try {
+        const payments = await prisma.vendorPayment.findMany({
+            include: {
+                vendor: {
+                    select: {
+                        id: true,
+                        businessName: true,
+                        ownerName: true,
+                        email: true,
+                        phoneNumber: true,
+                    },
+                },
+            },
+            orderBy: {
+                createdAt: "desc",
+            },
+        });
+
+        res.status(200).json({
+            success: true,
+            payments,
+        });
+    } catch (error) {
+        console.error("Failed to fetch subscription payments:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to fetch subscription payments.",
+        });
+    }
+});
+router.get(
+    "/admin/subscription-payments/:paymentId/screenshot",
+    requireAdmin,
+    async (req, res) => {
+        try {
+            const paymentId = Number(req.params.paymentId);
+
+            if (!Number.isInteger(paymentId) || paymentId <= 0) {
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid payment ID.",
+                });
+                return;
+            }
+
+            const payment = await prisma.vendorPayment.findUnique({
+                where: { id: paymentId },
+                select: {
+                    screenshotFilename: true,
+                },
+            });
+
+            if (!payment || !payment.screenshotFilename) {
+                res.status(404).json({
+                    success: false,
+                    message: "Payment screenshot not found.",
+                });
+                return;
+            }
+
+            const filename = payment.screenshotFilename;
+            const safeFilename = path.basename(filename);
+
+            if (safeFilename !== filename) {
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid screenshot filename.",
+                });
+                return;
+            }
+
+            const filePath = path.join(
+                process.cwd(),
+                "uploads",
+                "payment-proofs",
+                safeFilename
+            );
+
+            if (!fs.existsSync(filePath)) {
+                res.status(404).json({
+                    success: false,
+                    message: "Screenshot file is missing.",
+                });
+                return;
+            }
+
+            res.sendFile(filePath);
+        } catch (error) {
+            console.error("Failed to open payment screenshot:", error);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to open payment screenshot.",
+            });
+        }
+    }
+);
+
+router.put(
+    "/admin/subscription-payments/:paymentId/review",
+    requireAdmin,
+    async (req, res) => {
+        try {
+            const paymentId = Number(req.params.paymentId);
+            const { status, adminNote } = req.body;
+
+            if (!Number.isInteger(paymentId) || paymentId <= 0) {
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid payment ID.",
+                });
+                return;
+            }
+
+            if (status !== "APPROVED" && status !== "REJECTED") {
+                res.status(400).json({
+                    success: false,
+                    message: "Status must be APPROVED or REJECTED.",
+                });
+                return;
+            }
+
+            if (
+                adminNote !== undefined &&
+                (typeof adminNote !== "string" || adminNote.length > 500)
+            ) {
+                res.status(400).json({
+                    success: false,
+                    message: "Admin note must be 500 characters or fewer.",
+                });
+                return;
+            }
+
+            const payment = await prisma.vendorPayment.findUnique({
+                where: { id: paymentId },
+            });
+
+            if (!payment) {
+                res.status(404).json({
+                    success: false,
+                    message: "Payment not found.",
+                });
+                return;
+            }
+
+            if (payment.status !== "SUBMITTED") {
+                res.status(400).json({
+                    success: false,
+                    message: "Only submitted payments can be reviewed.",
+                });
+                return;
+            }
+
+            const note = adminNote?.trim() || "";
+
+            if (status === "REJECTED" && !note) {
+                res.status(400).json({
+                    success: false,
+                    message: "Please provide a reason for rejecting the payment.",
+                });
+                return;
+            }
+
+            const result = await prisma.$transaction(async (tx) => {
+                const updatedPayment = await tx.vendorPayment.update({
+                    where: { id: paymentId },
+                    data: {
+                        status,
+                        adminNote: note,
+                        reviewedAt: new Date(),
+                    },
+                });
+
+                let updatedVendor = null;
+
+                if (status === "APPROVED") {
+                    const vendor = await tx.vendor.findUnique({
+                        where: { id: payment.vendorId },
+                        select: {
+                            id: true,
+                            status: true,
+                            subscriptionExpiresAt: true,
+                        },
+                    });
+
+                    if (!vendor || vendor.status !== "Approved") {
+                        throw new Error("Vendor is not approved.");
+                    }
+
+                    const now = new Date();
+
+                    const startDate =
+                        vendor.subscriptionExpiresAt &&
+                        vendor.subscriptionExpiresAt > now
+                            ? new Date(vendor.subscriptionExpiresAt)
+                            : now;
+
+                    const originalDay = startDate.getUTCDate();
+                    const monthsToAdd =
+                        payment.subscriptionPlan === "MONTHLY" ? 1 :
+                        payment.subscriptionPlan === "QUARTERLY" ? 3 :
+                        payment.subscriptionPlan === "YEARLY" ? 12 : 0;
+
+                    if (monthsToAdd === 0) {
+                        throw new Error("Invalid subscription plan.");
+                    }
+
+                    const expirationDate = new Date(startDate);
+                    expirationDate.setUTCDate(1);
+                    expirationDate.setUTCMonth(
+                        expirationDate.getUTCMonth() + monthsToAdd
+                    );
+
+                    const lastDayOfMonth = new Date(
+                        Date.UTC(
+                            expirationDate.getUTCFullYear(),
+                            expirationDate.getUTCMonth() + 1,
+                            0
+                        )
+                    ).getUTCDate();
+
+                    expirationDate.setUTCDate(
+                        Math.min(originalDay, lastDayOfMonth)
+                    );
+
+                    updatedVendor = await tx.vendor.update({
+                        where: { id: vendor.id },
+                        data: {
+                            subscriptionStatus: "ACTIVE",
+                            subscriptionPlan: payment.subscriptionPlan,
+                            subscriptionExpiresAt: expirationDate,
+                        },
+                        select: {
+                            id: true,
+                            subscriptionStatus: true,
+                            subscriptionPlan: true,
+                            subscriptionExpiresAt: true,
+                        },
+                    });
+                }
+
+                return { updatedPayment, updatedVendor };
+            });
+
+            res.status(200).json({
+                success: true,
+                message: `Payment ${status.toLowerCase()} successfully.`,
+                payment: result.updatedPayment,
+                vendor: result.updatedVendor,
+            });
+        } catch (error) {
+            console.error("Failed to review subscription payment:", error);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to review payment.",
+            });
+        }
+    }
+);
+
+
 export default router;

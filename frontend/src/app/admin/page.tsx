@@ -211,6 +211,13 @@ export default function AdminDashboardPage() {
                        className="mt-6 rounded-full border border-[#C9A227] px-6 py-3 font-medium text-[#C9A227] transition hover:bg-[#C9A227] hover:text-white">
                         Manage Vendors
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => router.push("/admin/subscription-payment")}
+                      className="mt-6 rounded-full border border-[#C9A227] px-6 py-3 font-medium text-[#C9A227] transition hover:bg-[#C9A227] hover:text-white"
+                    >
+                        Manage Subscription Payments
+                    </button>
                 </div>
             </div>
         </main>
