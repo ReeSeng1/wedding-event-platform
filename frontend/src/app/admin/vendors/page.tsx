@@ -10,15 +10,53 @@ interface Vendor {
     email: string;
     phoneNumber: string;
     category: string;
+    applicantType: string;
+    businessAddress: string;
     location: string;
+    yearEstablished: number | null;
+    businessLogo: string | null;
     description: string;
+
+    instagram: string | null;
+    facebook: string | null;
+    tiktok: string | null;
+    website: string | null;
+
+    ownerRole: string | null;
+    alternativePhone: string | null;
+
+    licenseNumber: string | null;
+    licenseExpiryDate: string | null;
+    licenseDocument: string | null;
+    tinDocument: string | null;
+    registrationDocument: string | null;
+    verificationDocType: string | null;
+    verificationDocument: string | null;
+
     serviceName: string;
     serviceDescription: string;
-    servicePrice: string;
-    portfolioTitle: string;
-    portfolioDescription: string;
-    portfolioImage: string;
+    minimumPrice: number | null;
+    maximumPrice: number | null;
+    pricingMethod: string;
+    serviceAreas: string | null;
+
+    portfolioTitle: string | null;
+    portfolioDescription: string | null;
+    portfolioImage: string | null;
+    portfolioImages: string[] | null;
+    portfolioUrl: string | null;
+    yearsExperience: number | null;
+    eventsCompleted: number | null;
+
+    availabilityDays: string | null;
+    availabilityHours: string | null;
+    maxEventsPerDay: number | null;
+    advanceBookingDays: number | null;
+    cancellationPolicy: string | null;
+    travelsOutsideCity: boolean | null;
+
     status: string;
+    createdAt: string;
 }
 
 export default function AdminVendorPage() {
@@ -171,6 +209,65 @@ export default function AdminVendorPage() {
     }
 }
 
+async function openVendorDocument(
+    vendorId: number,
+    field:
+        | "licenseDocument"
+        | "tinDocument"
+        | "registrationDocument"
+        | "verificationDocument"
+) {
+    const token = localStorage.getItem("everafterAdminToken");
+
+    if (!token) {
+        router.replace("/admin/login");
+        return;
+    }
+
+    const documentWindow = window.open("about:blank", "_blank");
+
+    if (!documentWindow) {
+        setError("Please allow pop-ups to open vendor documents.");
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `http://localhost:5000/api/admin/vendors/${vendorId}/documents/${field}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            }
+        );
+
+        if (response.status === 401 || response.status === 403) {
+            documentWindow.close();
+            localStorage.removeItem("everafterAdminToken");
+            router.replace("/admin/login");
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Unable to open this document.");
+        }
+
+        const file = await response.blob();
+        const fileUrl = URL.createObjectURL(file);
+
+        documentWindow.location.href = fileUrl;
+    } catch (error) {
+        documentWindow.close();
+
+        setError(
+            error instanceof Error
+                ? error.message
+                : "Unable to open document."
+        );
+    }
+}
+
+
     return (
         <main className="min-h-screen bg-[#F9F7F0] px-6 py-16">
             <div className="mx-auto max-w-6xl">
@@ -259,7 +356,7 @@ export default function AdminVendorPage() {
                                             </p>
                                             <p>
                                                 <span className="font-medium text-[#2B2B2B]">Service Price:</span>{" "}
-                                                {vendor.servicePrice || "Not provided"}
+                                                {vendor.minimumPrice || "Not provided"}
                                             </p>
                                         </div>
                                         <div className="mt-6 border-t border-[#E8E1CC] pt-6">
@@ -276,7 +373,7 @@ export default function AdminVendorPage() {
                                             </p>
                                             {vendor.portfolioImage && (
                                                 <div className="mt-4 overflow-hidden rounded-xl border border-[#E8E1CC]">
-                                                    <img src={vendor.portfolioImage} alt={vendor.portfolioTitle || "Vendor portfolio"} className="h-64 w-full object-cover" />
+                                                    <img src={`http://localhost:5000/uploads/portfolio/${vendor.portfolioImage}`} alt= "Portfolio" className="h-32 w-32 rounded-lg object-cover" />
                                                 </div>
                                             )}
                                             <button
@@ -292,22 +389,141 @@ export default function AdminVendorPage() {
                                                     ? "Hide Vendor Details"
                                                     : "View Vendor Details"}
                                             </button>
-                                            {showDetails === vendor.id && (
-                                                <div className="mt-6 rounded-2xl border border-[#E8E1CC] bg-[#F9F7F0] p-6">
-                                                    <h3 className="text-lg font-semibold text-[#2B2B2B]">
-                                                        Vendor Details
-                                                    </h3>
-                                                    <div className="mt-4 space-y-3 text-gray-600">
-                                                        <p>Business Name: {vendor.businessName}</p>
-                                                        <p>Owner Name:{vendor.ownerName}</p>
-                                                        <p>Email:{vendor.email}</p>
-                                                        <p>Phone:{vendor.phoneNumber}</p>
-                                                        <p>Category:{vendor.category}</p>
-                                                        <p>Location:{vendor.location || "Not provided"}</p>
-                                                        <p>Description:{vendor.description || "Not provided"}</p>
-                                                    </div>
-                                                </div>
-                                            )}
+                                            
+{showDetails === vendor.id && (
+    <div className="mt-6 rounded-2xl border border-[#E8E1CC] bg-[#F9F7F0] p-6">
+        <h3 className="text-lg font-semibold text-[#2B2B2B]">
+            Vendor Details
+        </h3>
+
+        {/* Applicant Information */}
+        <div className="mt-5">
+            <h4 className="font-semibold text-[#2B2B2B]">Applicant Information</h4>
+            <div className="mt-3 space-y-2 text-gray-600">
+                <p>Applicant Type: {vendor.applicantType || "Not provided"}</p>
+                <p>Business Name: {vendor.businessName || "Not provided"}</p>
+                <p>Owner Name: {vendor.ownerName || "Not provided"}</p>
+                <p>Owner Role: {vendor.ownerRole || "Not provided"}</p>
+                <p>Email: {vendor.email}</p>
+                <p>Phone: {vendor.phoneNumber}</p>
+                <p>Alternative Phone: {vendor.alternativePhone || "Not provided"}</p>
+                <p>Category: {vendor.category}</p>
+                <p>Business Address: {vendor.businessAddress || "Not provided"}</p>
+                <p>Location: {vendor.location || "Not provided"}</p>
+                <p>Year Established: {vendor.yearEstablished ?? "Not provided"}</p>
+                <p>Description: {vendor.description || "Not provided"}</p>
+                <div><p className="font-medium">Business Logo:</p>
+                {vendor.businessLogo ? (
+                <img
+                  src={`http://localhost:5000/uploads/portfolio/${vendor.businessLogo}`}
+                  alt={`${vendor.businessName} logo`}
+                  className="mt-2 h-24 w-24 rounded-lg border border-[#E8E1CC] object-contain"
+              />
+              ) : (
+               <p>Not uploaded</p>
+              )}
+             </div>
+            </div>
+        </div>
+
+        {/* Social Media */}
+        <div className="mt-6 border-t border-[#E8E1CC] pt-5">
+            <h4 className="font-semibold text-[#2B2B2B]">Social Media & Website</h4>
+            <div className="mt-3 space-y-2 text-gray-600">
+                <p>Instagram: {vendor.instagram || "Not provided"}</p>
+                <p>Facebook: {vendor.facebook || "Not provided"}</p>
+                <p>TikTok: {vendor.tiktok || "Not provided"}</p>
+                <p>Website: {vendor.website || "Not provided"}</p>
+            </div>
+        </div>
+
+        {/* Legal Verification */}
+        <div className="mt-6 border-t border-[#E8E1CC] pt-5">
+            <h4 className="font-semibold text-[#2B2B2B]">Legal Verification</h4>
+            <div className="mt-3 space-y-2 text-gray-600">
+                <p>License Number: {vendor.licenseNumber || "Not provided"}</p>
+                <p>License Expiry Date: {vendor.licenseExpiryDate || "Not provided"}</p>
+                <p>Verification Document Type: {vendor.verificationDocType || "Not provided"}</p>
+                <p>License Document: {vendor.licenseDocument || "Not uploaded"}</p>
+                <div className="space-y-2">
+                    {[
+                        { label: "License Document", field: "licenseDocument" as const, file: vendor.licenseDocument },
+                        { label: "TIN Document", field: "tinDocument" as const, file: vendor.tinDocument },
+                        { label: "Registration Document", field: "registrationDocument" as const, file: vendor.registrationDocument },
+                        { label:"Verification Document", field: "verificationDocument" as const, file: vendor.verificationDocument },
+                    ].map((document) => (
+                        <p key={document.field}>
+                            {document.label}:{" "}
+                            {document.file ? (
+                                <button
+                                   type="button"
+                                   onClick={() =>
+                                     openVendorDocument(vendor.id, document.field)
+                                   }
+                                   className="font-medium text-[#C9A227] underline hover:text-[#2B2B2B]">
+                                    View Document
+                                </button>
+                            ) : (
+                                "Not uploaded"
+                            )}
+                        </p>
+                    ))}
+                </div>
+            </div>
+        </div>
+
+        {/* Services & Pricing */}
+        <div className="mt-6 border-t border-[#E8E1CC] pt-5">
+            <h4 className="font-semibold text-[#2B2B2B]">Services & Pricing</h4>
+            <div className="mt-3 space-y-2 text-gray-600">
+                <p>Service Name: {vendor.serviceName || "Not provided"}</p>
+                <p>Service Description: {vendor.serviceDescription || "Not provided"}</p>
+                <p>Pricing Method: {vendor.pricingMethod || "Not provided"}</p>
+                <p>Minimum Price: {vendor.minimumPrice ?? "Not provided"}</p>
+                <p>Maximum Price: {vendor.maximumPrice ?? "Not provided"}</p>
+                <p>Service Areas: {vendor.serviceAreas || "Not provided"}</p>
+            </div>
+        </div>
+
+        {/* Portfolio & Experience */}
+        <div className="mt-6 border-t border-[#E8E1CC] pt-5">
+            <h4 className="font-semibold text-[#2B2B2B]">Portfolio & Experience</h4>
+            <div className="mt-3 space-y-2 text-gray-600">
+                <p>Portfolio Title: {vendor.portfolioTitle || "Not provided"}</p>
+                <p>Portfolio Description: {vendor.portfolioDescription || "Not provided"}</p>
+                <div>
+                    <p className="font-medium">Portfolio Images:</p>
+                    {vendor.portfolioImages && vendor.portfolioImages.length > 0 ? (
+                        <div className="mt-3 flex flex-wrap gap-3">
+                            {vendor.portfolioImages.map((image, index) => (
+                                <img key={index} src={`http://localhost:5000/uploads/portfolio/${image}`} alt={`Portfolio image ${index + 1}`} className="h-32 w-32 rounded-lg border border-[#E8E1CC] object-cover"/>
+                            ))}
+                        </div>
+                    ) : (
+                        <p>Not uploaded</p>
+                    )}
+                </div>
+                <p>Portfolio URL: {vendor.portfolioUrl || "Not provided"}</p>
+                <p>Years of Experience: {vendor.yearsExperience ?? "Not provided"}</p>
+                <p>Events Completed: {vendor.eventsCompleted ?? "Not provided"}</p>
+            </div>
+        </div>
+
+        {/* Availability */}
+        <div className="mt-6 border-t border-[#E8E1CC] pt-5">
+            <h4 className="font-semibold text-[#2B2B2B]">Availability & Policies</h4>
+            <div className="mt-3 space-y-2 text-gray-600">
+                <p>Available Days: {vendor.availabilityDays || "Not provided"}</p>
+                <p>Available Hours: {vendor.availabilityHours || "Not provided"}</p>
+                <p>Maximum Events Per Day: {vendor.maxEventsPerDay ?? "Not provided"}</p>
+                <p>Advance Booking Days: {vendor.advanceBookingDays ?? "Not provided"}</p>
+                <p>Cancellation Policy: {vendor.cancellationPolicy || "Not provided"}</p>
+                <p>Travels Outside City: {vendor.travelsOutsideCity === null ? "Not provided" : vendor.travelsOutsideCity ? "Yes" : "No"}</p>
+            </div>
+        </div>
+    </div>
+)}
+
                                         </div>
                                     </div>
                                     <div className="mt-4 flex flex-col gap-3 sm:flex-row md:flex-col">

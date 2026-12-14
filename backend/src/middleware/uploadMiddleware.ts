@@ -1,0 +1,132 @@
+
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+
+const privateUploadPath = path.join(
+    process.cwd(),
+    "uploads",
+    "private"
+);
+
+const portfolioUploadPath = path.join(
+    process.cwd(),
+    "uploads",
+    "portfolio"
+);
+
+fs.mkdirSync(privateUploadPath, { recursive: true });
+fs.mkdirSync(portfolioUploadPath, { recursive: true });
+
+const privateFields = [
+    "licenseDocument",
+    "tinDocument",
+    "registrationDocument",
+    "verificationDocument",
+];
+
+const portfolioFields = [
+    "businessLogo",
+    "portfolioImages",
+];
+
+const createFilename = (
+    _req: Express.Request,
+    file: Express.Multer.File,
+    callback: (error: Error | null, filename: string) => void
+) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`;
+
+    callback(null, filename);
+};
+
+const storage = multer.diskStorage({
+    destination: (req, file, callback) => {
+        if (privateFields.includes(file.fieldname)) {
+            callback(null, privateUploadPath);
+        } else if (portfolioFields.includes(file.fieldname)) {
+            callback(null, portfolioUploadPath);
+        } else {
+            callback(new Error("Unexpected file field."), "");
+        }
+    },
+    filename: createFilename,
+});
+
+const fileFilter: multer.Options["fileFilter"] = (
+    _req,
+    file,
+    callback
+) => {
+    const isPrivateDocument = privateFields.includes(file.fieldname);
+    const isPortfolioImage = portfolioFields.includes(file.fieldname);
+
+    const allowedPrivateTypes = [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+    ];
+
+    const allowedImageTypes = [
+        "image/jpeg",
+        "image/png",
+    ];
+
+    if (
+        isPrivateDocument &&
+        allowedPrivateTypes.includes(file.mimetype)
+    ) {
+        callback(null, true);
+    } else if (
+        isPortfolioImage &&
+        allowedImageTypes.includes(file.mimetype)
+    ) {
+        callback(null, true);
+    } else {
+        callback(new Error("Invalid file type or file field."));
+    }
+};
+
+export const uploadVendorApplication = multer({
+    storage,
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 15,
+    },
+}).fields([
+    { name: "licenseDocument", maxCount: 1 },
+    { name: "tinDocument", maxCount: 1 },
+    { name: "registrationDocument", maxCount: 1 },
+    { name: "verificationDocument", maxCount: 1 },
+    { name: "businessLogo", maxCount: 1 },
+    { name: "portfolioImages", maxCount: 10 },
+]);
+
+// Keep these exports temporarily for compatibility with existing routes.
+export const uploadPrivateDocuments = multer({
+    storage: multer.diskStorage({
+        destination: (_req, _file, callback) =>
+            callback(null, privateUploadPath),
+        filename: createFilename,
+    }),
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 4,
+    },
+});
+
+export const uploadPortfolioImages = multer({
+    storage: multer.diskStorage({
+        destination: (_req, _file, callback) =>
+            callback(null, portfolioUploadPath),
+        filename: createFilename,
+    }),
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 10,
+    },
+});

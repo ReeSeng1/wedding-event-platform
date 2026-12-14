@@ -19,21 +19,59 @@ model User {
 model Vendor {
   id                    Int               @id @default(autoincrement())
   businessName          String  
-  ownerName             String
-  email                 String            @unique
-  phoneNumber           String     
-  password              String
   category              String
+  applicantType         String            @default("BUSINESS")
+  businessAddress       String            @default("")
   location              String            @default("")
+  yearEstablished       Int?
+  businessLogo          String            @default("")
   description           String            @default("")
+  instagram             String            @default("")
+  facebook              String            @default("")
+  tiktok                String            @default("")
+  website               String            @default("")
+
+  ownerName             String
+  ownerRole             String            @default("Owner")
+  email                 String            @unique
+  phoneNumber           String
+  alternativePhone      String            @default("")     
+  password              String
+  
+  licenseNumber         String            @default("")
+  licenseExpiryDate     String            @default("")
+  licenseDocument       String            @default("")
+  tinDocument           String            @default("")
+  registrationDocument  String            @default("")
+  verificationDocType   String            @default("")
+  verificationDocument  String            @default("")
+  
   serviceName           String            @default("")
   serviceDescription    String            @default("")
   servicePrice          String            @default("")
+  minimumPrice          String            @default("")
+  maximumPrice          String            @default("")
+  pricingMethod         String            @default("Negotiable")
+  serviceAreas          String[]          @default([])
+  
   portfolioTitle        String            @default("")
   portfolioDescription  String            @default("")
   portfolioImage        String            @default("")
+  portfolioImages       String[]          @default([])
+  portfolioUrl          String            @default("")
+  yearsExperience       Int?  
+  eventsCompleted       Int?
+  
+  availabilityDays      String[]          @default([])
+  availabilityHours     String            @default("")
+  maxEventsPerDay       Int?
+  advanceBookingDays    Int?
+  cancellationPolicy    String            @default("")
+  travelsOutsideCity    Boolean           @default(false)
+
   status                String            @default("Pending")
   selectedEvents        SelectedVendor[]
+  
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 }

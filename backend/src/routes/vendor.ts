@@ -1,84 +1,434 @@
+import { uploadVendorApplication } from "../middleware/uploadMiddleware.js";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma.js";
 import { requireVendor } from "../middleware/authMiddleware.js";
 import { requireAdmin } from "../middleware/authMiddleware.js";
+import path from "path";
+import fs from "fs";
 
 const router = Router();
 
-router.post("/vendors/register", async (req, res) => {
-    try {
-        const {
-            businessName,
-            ownerName,
-            email,
-            phoneNumber,
-            password,
-            category,
-            location,
-            description,
-        } = req.body;
-        if(
-            !businessName ||
-            !ownerName ||
-            !email ||
-            !phoneNumber ||
-            !password ||
-            !category 
-        ) {
-            res.status(400).json({
-                success: false,
-                message: "Please fill in all required fields.",
+router.post(
+    "/vendors/register",
+    uploadVendorApplication,
+    async (req, res) => {
+        const files = req.files as {
+            [fieldname: string]: Express.Multer.File[];
+        } | undefined;
+
+        // Remove uploaded files if registration fails.
+        const cleanupUploadedFiles = () => {
+            Object.values(files || {}).flat().forEach((file) => {
+                try {
+                    if (fs.existsSync(file.path)) {
+                        fs.unlinkSync(file.path);
+                    }
+                } catch (error) {
+                    console.error("File cleanup failed:", error);
+                }
             });
-            return;
-        }
-        const existingVendor = await prisma.vendor.findUnique({
-            where: { email },
-        });
-        if (existingVendor) {
-            res.status(409).json({
-                success: false,
-                message: "A vendor with this email already exists.",
-            });
-            return;
-        }
-        const hashedPassword = await bcrypt.hash(password, 10);
-        const vendor = await prisma.vendor.create({
-            data: {
+        };
+
+        try {
+            const {
                 businessName,
                 ownerName,
                 email,
                 phoneNumber,
-                password: hashedPassword,
+                password,
                 category,
-                location: location || "",
-                description: description || "",
-            },
-        });
-        res.status(201).json({
-            success: true,
-            message: "Vendor registered successfully.",
-            vendor: {
-                id: vendor.id,
-                businessName: vendor.businessName,
-                ownerName: vendor.ownerName,
-                email: vendor.email,
-                phoneNumber: vendor.phoneNumber,
-                category: vendor.category,
-                location: vendor.location,
-                description: vendor.description,
-                status: vendor.status,
-            },
-        });
-    } catch (error) {
-        console.error("Vendor registration failed:", error);
-        res.status(500).json({
-            success: false,
-            message: "Unable to register vendor.",
-        });
+                applicantType,
+                businessAddress,
+                yearEstablished,
+                description,
+                instagram,
+                facebook,
+                tiktok,
+                website,
+                ownerRole,
+                alternativePhone,
+                licenseNumber,
+                licenseExpiryDate,
+                verificationDocType,
+                serviceName,
+                serviceDescription,
+                minimumPrice,
+                maximumPrice,
+                pricingMethod,
+                serviceAreas,
+                portfolioTitle,
+                portfolioDescription,
+                portfolioUrl,
+                yearsExperience,
+                eventsCompleted,
+                availabilityDays,
+                availabilityHours,
+                maxEventsPerDay,
+                advanceBookingDays,
+                cancellationPolicy,
+                travelsOutsideCity,
+            } = req.body;
+
+            const type = String(applicantType || "").trim();
+
+            if (type !== "BUSINESS" && type !== "INDIVIDUAL") {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid applicant type.",
+                });
+                return;
+            }
+
+            // Check required registration information.
+            if (
+                !String(businessName || "").trim() ||
+                !String(ownerName || "").trim() ||
+                !String(email || "").trim() ||
+                !String(phoneNumber || "").trim() ||
+                !String(password || "").trim() ||
+                !String(category || "").trim()
+            ) {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                    success: false,
+                    message: "Please fill in all required fields.",
+                });
+                return;
+            }
+            const normalizedEmail = String(email).trim().toLowerCase();
+
+            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+            if (!emailPattern.test(normalizedEmail)) {
+              cleanupUploadedFiles();
+              res.status(400).json({
+                success: false,
+                message: "Please enter a valid email address.",
+              });
+            return;
+            }
+            if (String(password).length < 8) {
+              cleanupUploadedFiles();
+              res.status(400).json({
+                success: false,
+                message: "Password must be at least 8 characters long.",
+              });
+            return;
+            }
+            const normalizedPhone = String(phoneNumber).trim();
+
+            if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+              cleanupUploadedFiles();
+              res.status(400).json({
+                success: false,
+                message: "Please enter a valid international phone number.",
+              });
+            return;
+            }
+
+            // Check required verification documents.
+            if (
+                type === "BUSINESS" &&
+                (!files?.licenseDocument?.[0] ||
+                    !files?.registrationDocument?.[0])
+            ) {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                    success: false,
+                    message: "Business license and registration documents are required.",
+                });
+                return;
+            }
+
+            if (
+                type === "INDIVIDUAL" &&
+                (!verificationDocType ||
+                    !files?.verificationDocument?.[0])
+            ) {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                    success: false,
+                    message: "Please select and upload an identity or professional verification document.",
+                });
+                return;
+            }
+
+            // Check whether the email is already registered.
+            const existingVendor = await prisma.vendor.findUnique({
+                where: {
+                    email: normalizedEmail,
+                },
+            });
+
+            if (existingVendor) {
+                cleanupUploadedFiles();
+                res.status(409).json({
+                    success: false,
+                    message: "A vendor with this email already exists.",
+                });
+                return;
+            }
+
+            // Get uploaded filenames.
+            const getFileName = (fieldName: string): string => {
+                return files?.[fieldName]?.[0]?.filename || "";
+            };
+
+            const portfolioImageNames =
+                files?.portfolioImages?.map((file) => file.filename) || [];
+
+            // Convert comma-separated service areas into an array.
+            const parsedServiceAreas = String(serviceAreas || "")
+                .split(",")
+                .map((area) => area.trim())
+                .filter(Boolean);
+
+            // Convert availability days from JSON into an array.
+            let parsedAvailabilityDays: string[] = [];
+
+            try {
+                parsedAvailabilityDays = availabilityDays
+                    ? JSON.parse(availabilityDays)
+                    : [];
+            } catch {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid availability days.",
+                });
+                return;
+            }
+
+            const allowedDays = [
+               "Monday",
+               "Tuesday",
+               "Wednesday",
+               "Thursday",
+               "Friday",
+               "Saturday",
+               "Sunday",
+            ];
+
+            if (
+               !Array.isArray(parsedAvailabilityDays) ||
+               !parsedAvailabilityDays.every(
+                (day) => allowedDays.includes(day)
+               ) ||
+            new Set(parsedAvailabilityDays).size !==
+               parsedAvailabilityDays.length
+            ) {
+               cleanupUploadedFiles();
+               res.status(400).json({
+                success: false,
+                message: "Invalid availability days.",
+               });
+            return;
+            }
+
+            // Convert optional numeric fields.
+            const parseOptionalNumber = (value: string) => {
+                if (value === undefined || value === null || value === "") {
+                    return null;
+                }
+
+                const number = Number(value);
+
+                return Number.isInteger(number) && number >= 0
+                    ? number
+                    : NaN;
+            };
+
+            const parsedYearEstablished =
+                parseOptionalNumber(yearEstablished);
+
+            const parsedYearsExperience =
+                parseOptionalNumber(yearsExperience);
+
+            const parsedEventsCompleted =
+                parseOptionalNumber(eventsCompleted);
+
+            const parsedMaxEventsPerDay =
+                parseOptionalNumber(maxEventsPerDay);
+
+            const parsedAdvanceBookingDays =
+                parseOptionalNumber(advanceBookingDays);
+
+            const numericValues = [
+                parsedYearEstablished,
+                parsedYearsExperience,
+                parsedEventsCompleted,
+                parsedMaxEventsPerDay,
+                parsedAdvanceBookingDays,
+            ];
+
+            if (numericValues.some((value) => Number.isNaN(value))) {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                    success: false,
+                    message: "Please enter valid non-negative whole numbers.",
+                });
+                return;
+            }
+            const allowedPricingMethods = [
+              "Negotiable",
+              "Fixed",
+              "Price Range",
+              "Starting From",
+            ];
+
+            if (!allowedPricingMethods.includes(pricingMethod)) {
+              cleanupUploadedFiles();
+              res.status(400).json({
+                success: false,
+                message: "Please select a valid pricing method.",
+               });
+            return;
+            }
+            if (!String(serviceName || "").trim()) {
+              cleanupUploadedFiles();
+              res.status(400).json({
+               success: false,
+               message: "Please enter your main service name.",
+               });
+            return;
+            }
+            if (
+              pricingMethod !== "Negotiable" &&
+              !String(minimumPrice || "").trim()
+            ) {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                  success: false,
+                  message: "Please enter your minimum price.",
+                });
+            return;
+            }
+            if (
+              pricingMethod === "Price Range" &&
+              !String(maximumPrice || "").trim()
+            ) {
+               cleanupUploadedFiles();
+               res.status(400).json({
+                success: false,
+                message: "Please enter your maximum price.",
+               });
+            return;
+            }
+            // Check pricing range.
+            const minPrice = minimumPrice === "" || minimumPrice == null
+               ? null
+               : Number(minimumPrice);
+
+            const maxPrice = maximumPrice === "" || maximumPrice == null
+               ? null
+               : Number(maximumPrice);
+
+            if (
+               (minPrice !== null &&
+               (!Number.isFinite(minPrice) || minPrice < 0)) ||
+               (maxPrice !== null &&
+               (!Number.isFinite(maxPrice) || maxPrice < 0)) ||
+               (minPrice !== null &&
+                maxPrice !== null &&
+                minPrice > maxPrice)
+            ) {
+                cleanupUploadedFiles();
+                res.status(400).json({
+                  success: false,
+                  message: "Please enter a valid pricing range.",
+                });
+             return;
+            }
+
+            const hashedPassword = await bcrypt.hash(password, 10);
+
+            // Save the vendor application.
+            const vendor = await prisma.vendor.create({
+                data: {
+                    businessName: String(businessName).trim(),
+                    ownerName: String(ownerName).trim(),
+                    email: normalizedEmail,
+                    phoneNumber: normalizedPhone,
+                    password: hashedPassword,
+                    category: String(category).trim(),
+
+                    applicantType: type,
+                    businessAddress: businessAddress || "",
+                    location: businessAddress || "",
+                    yearEstablished: parsedYearEstablished,
+                    businessLogo: getFileName("businessLogo"),
+                    description: description || "",
+
+                    instagram: instagram || "",
+                    facebook: facebook || "",
+                    tiktok: tiktok || "",
+                    website: website || "",
+
+                    ownerRole: ownerRole || "Owner",
+                    alternativePhone: alternativePhone || "",
+
+                    licenseNumber: licenseNumber || "",
+                    licenseExpiryDate: licenseExpiryDate || "",
+                    licenseDocument: getFileName("licenseDocument"),
+                    tinDocument: getFileName("tinDocument"),
+                    registrationDocument: getFileName("registrationDocument"),
+
+                    verificationDocType: verificationDocType || "",
+                    verificationDocument: getFileName("verificationDocument"),
+
+                    serviceName: serviceName || "",
+                    serviceDescription: serviceDescription || "",
+                    minimumPrice: minimumPrice || "",
+                    maximumPrice: maximumPrice || "",
+                    pricingMethod: pricingMethod || "Negotiable",
+                    serviceAreas: parsedServiceAreas,
+
+                    portfolioTitle: portfolioTitle || "",
+                    portfolioDescription: portfolioDescription || "",
+                    portfolioImage: portfolioImageNames[0] || "",
+                    portfolioImages: portfolioImageNames,
+                    portfolioUrl: portfolioUrl || "",
+                    yearsExperience: parsedYearsExperience,
+                    eventsCompleted: parsedEventsCompleted,
+
+                    availabilityDays: parsedAvailabilityDays,
+                    availabilityHours: availabilityHours || "",
+                    maxEventsPerDay: parsedMaxEventsPerDay,
+                    advanceBookingDays: parsedAdvanceBookingDays,
+                    cancellationPolicy: cancellationPolicy || "",
+                    travelsOutsideCity:
+                        String(travelsOutsideCity) === "true",
+                },
+            });
+
+            res.status(201).json({
+                success: true,
+                message: "Vendor application submitted successfully.",
+                vendor: {
+                    id: vendor.id,
+                    businessName: vendor.businessName,
+                    ownerName: vendor.ownerName,
+                    email: vendor.email,
+                    phoneNumber: vendor.phoneNumber,
+                    category: vendor.category,
+                    status: vendor.status,
+                },
+            });
+        } catch (error) {
+            cleanupUploadedFiles();
+
+            console.error("Vendor registration failed:", error);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to register vendor.",
+            });
+        }
     }
-});
+);
 
 router.post("/vendors/login", async (req, res) => {
     try {
@@ -773,17 +1123,54 @@ router.get("/admin/vendors", requireAdmin, async (req, res) => {
               email: true,
               phoneNumber: true,
               category: true,
+              applicantType: true,
+              businessAddress: true,
               location: true,
+              yearEstablished: true,
+              businessLogo: true,
               description: true,
+
+              instagram: true,
+              facebook: true,
+              tiktok: true,
+              website: true,
+
+              ownerRole: true,
+              alternativePhone: true,
+
+              licenseNumber: true,
+              licenseExpiryDate: true,
+              licenseDocument: true,
+              tinDocument: true,
+              registrationDocument: true,
+              verificationDocType: true,
+              verificationDocument: true,
+
               serviceName: true,
               serviceDescription: true,
-              servicePrice: true,
+              minimumPrice: true,
+              maximumPrice: true,
+              pricingMethod: true,
+              serviceAreas: true,
+
               portfolioTitle: true,
               portfolioDescription: true,
               portfolioImage: true,
+              portfolioImages: true,
+              portfolioUrl: true,
+              yearsExperience: true,
+              eventsCompleted: true,
+
+              availabilityDays: true,
+              availabilityHours: true,
+              maxEventsPerDay: true,
+              advanceBookingDays: true,
+              cancellationPolicy: true,
+              travelsOutsideCity: true,
+
               status: true,
               createdAt: true,
-             },
+            },
              orderBy: {
                 createdAt: "desc",
              },
@@ -799,8 +1186,98 @@ router.get("/admin/vendors", requireAdmin, async (req, res) => {
             message: "Unable to fetch vendors.",
         });
     }
-    });
-    router.put("/admin/vendors/:id/status", requireAdmin, async (req, res) => {
+});
+
+router.get("/admin/vendors/:vendorId/documents/:field",
+    requireAdmin,
+    async (req, res) => {
+        try {
+            const vendorId = Number(req.params.vendorId);
+            const field = req.params.field;
+
+            if (!Number.isInteger(vendorId) || vendorId <= 0) {
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid vendor ID.",
+                });
+                return;
+            }
+
+            const allowedFields = [
+                "licenseDocument",
+                "tinDocument",
+                "registrationDocument",
+                "verificationDocument",
+            ] as const;
+
+            if (!allowedFields.includes(field as typeof allowedFields[number])) {
+                res.status(400).json({
+                    success: false,
+                    message: "Invalid document type.",
+                });
+                return;
+            }
+
+            const vendor = await prisma.vendor.findUnique({
+                where: { id: vendorId },
+                select: {
+                    licenseDocument: true,
+                    tinDocument: true,
+                    registrationDocument: true,
+                    verificationDocument: true,
+                },
+            });
+
+            if (!vendor) {
+                res.status(404).json({
+                    success: false,
+                    message: "Vendor not found.",
+                });
+                return;
+            }
+
+            const filename = vendor[field as typeof allowedFields[number]];
+
+            if (!filename) {
+                res.status(404).json({
+                    success: false,
+                    message: "Document not found.",
+                });
+                return;
+            }
+
+            const safeFilename = path.basename(filename);
+
+            const filePath = path.join(
+                process.cwd(),
+                "uploads",
+                "private",
+                safeFilename
+            );
+
+            if (!fs.existsSync(filePath)) {
+                res.status(404).json({
+                    success: false,
+                    message: "Document file is missing.",
+                });
+                return;
+            }
+
+            res.sendFile(filePath, {
+                headers: {
+                    "Content-Disposition": `inline; filename="${safeFilename}"`,
+                },
+            });
+        } catch (error) {
+            console.error("Failed to open vendor document:", error);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to open document.",
+            });
+        }
+});
+router.put("/admin/vendors/:id/status", requireAdmin, async (req, res) => {
         try {
             const id = Number(req.params.id);
             const { status } = req.body;
@@ -977,7 +1454,7 @@ router.get("/admin/statistics", requireAdmin, async (req, res) => {
     });
     router.put("/admin/requests/:id/status", requireAdmin, async (req, res) => {
         try {
-            const id = req.params.id;
+            const id = String(req.params.id);
             const { status } = req.body;
 
             if (status !== "Approved" && status !== "Rejected") {
@@ -1056,6 +1533,95 @@ router.post("/requests/track", async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Unable to check booking status.",
+        });
+    }
+});
+const privateUploadPath = path.join(
+    process.cwd(),
+    "uploads",
+    "private"
+);
+router.get("/admin/vendors/:id/documents/:documentType",requireAdmin, async (req,res) => {
+    try {
+        const vendorId = Number(req.params.id);
+        const documentType = String(req.params.documentType);
+        const allowedDocuments = [
+            "licenseDocument",
+            "tinDocument",
+            "registrationDocument",
+            "verificationDocument",
+        ];
+        if (
+            !Number.isInteger(vendorId) ||
+            vendorId <=0 ||
+            !allowedDocuments.includes(documentType)
+        ) {
+            res.status(400).json({
+                success: false,
+                message: "Invalid vendor or document type.",
+            });
+            return;
+        }
+        const vendor = await prisma.vendor.findUnique({
+            where: {id: vendorId},
+            select: {
+                licenseDocument: true,
+                tinDocument: true,
+                registrationDocument: true,
+                verificationDocument: true,
+            },
+        });
+        if (!vendor) {
+            res.status(404).json({
+                success: false,
+                message: "Vendor not found.",
+            });
+            return;
+        }
+        const documentFiles: Record<string, string> = {
+            licenseDocument: vendor.licenseDocument,
+            tinDocument: vendor.tinDocument,
+            registrationDocument: vendor.registrationDocument,
+            verificationDocument: vendor.verificationDocument,
+        };
+        const filename = documentFiles[documentType];
+
+        if (!filename) {
+            res.status(404).json({
+                success: false,
+                message: "Document not found.",
+            });
+            return;
+        }
+        const safeFilename = path.basename(filename);
+
+        if (safeFilename !== filename) {
+            res.status(400).json({
+                success: false,
+                message: "Invalid document filename.",
+            });
+            return;
+        }
+        const filePath = path.join(
+            privateUploadPath,
+            safeFilename
+        );
+        if (!fs.existsSync(filePath)) {
+            res.status(404).json({
+                success: false,
+                message: "Document file does not exist.",
+            });
+            return;
+        }
+        res.sendFile(safeFilename, {
+            root: privateUploadPath,
+        });
+    } catch (error) {
+        console.error("Document access failed:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to access document.",
         });
     }
 });
