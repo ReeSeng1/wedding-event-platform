@@ -772,7 +772,12 @@ async function handleRegister() {
                           </label>
                           <select
                              value={pricingMethod}
-                             onChange={(e) => setPricingMethod(e.target.value)}
+                             onChange={(e) => {
+                                setPricingMethod(e.target.value); 
+                                setMinimumPrice(""); 
+                                setMaximumPrice("");
+
+                             }}
                              className="mt-2 w-full rounded-xl text-[#2B2B2B] border border-[#E8E1CC] bg-white px-4 py-3 outline-none focus:border-[#C9A227]"
                           >
                             <option value="Negotiable">Negotiable</option>
@@ -781,7 +786,8 @@ async function handleRegister() {
                             <option value="Starting From">Starting From</option>
                           </select>
                        </div>
-                       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                       {pricingMethod === "Price Range" ? (
+                        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div>
                              <label className="text-sm font-medium text-[#2B2B2B]">
                                 Minimum Price (ETB)
@@ -809,6 +815,24 @@ async function handleRegister() {
                             />
                           </div>
                        </div>
+                       ) : (
+                        <div className="mt-5">
+                            <label className="text-sm font-medium text-[#2B2B2B]">
+                                {pricingMethod === "Starting From"
+                                    ? "Starting Price (ETB)"
+                                    : "Price(ETB)"}
+                            </label>
+                            <input 
+                               type="text"
+                               min="0"
+                               value={minimumPrice}
+                               onChange={(e) => setMinimumPrice(e.target.value)}
+                               placeholder="e.g. 5000"
+                               className="mt-2 w-full rounded-xl border border-[#E8E1CC] px-4 py-3 outline-none focus:border-[#C9A227] text-[#2B2B2B]"
+                                />
+                        </div>
+                       )}
+                       
                        <div className="mt-5">
                           <label className="text-sm font-medium text-[#2B2B2B]">
                              Service Areas
