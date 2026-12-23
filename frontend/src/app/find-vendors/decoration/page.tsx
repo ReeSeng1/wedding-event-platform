@@ -101,7 +101,9 @@ export default function DecorationPage() {
                         {vendors.map((vendor) => (
                             <div
                               key={vendor.id}
-                              className="overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm">
+                              onClick={() => router.push(`/find-vendors/decoration/${vendor.id}`)}
+                              className="cursor-pointer overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm"
+                              >
                                 {vendor.portfolioImage ? (
                                     <img src={vendor.portfolioImage} alt={vendor.businessName} className="h-56 w-full object-contain bg-[#FAF9F6]" />
                                 ) : (
@@ -128,14 +130,16 @@ export default function DecorationPage() {
                                     )}
                                     <button
                                        type="button"
-                                       onClick={() => 
+                                       onClick={(e) => {
+                                        e.stopPropagation();
                                         handleSelect(vendor.businessName)
-                                       }
+                                       }}
                                        className={`mt-5 w-full rounded-full border py-2 ${
                                         selections.decoration === vendor.businessName
                                            ? "border-[#C9A227] bg-[#C9A227] text-white"
                                            : "border-[#C9A227] text-[#C9A227] hover:bg-[#FAF9F6]"
-                                       }`}>
+                                       }`}
+                                       >
                                         {selections.decoration === vendor.businessName
                                             ? "Deselect"
                                             : "Select Vendor"}
