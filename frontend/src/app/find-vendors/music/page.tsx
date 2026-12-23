@@ -96,7 +96,10 @@ export default function MusicPage() {
                         {musicVendors.map((vendor) => (
                             <div
                                 key={vendor.id}
-                                className="overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm"
+                                onClick={() =>
+                                    router.push(`/find-vendors/music/${vendor.id}`)
+                                }
+                                className="cursor-pointer overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm"
                             >
                                 {vendor.portfolioImage ? (
                                     <img
@@ -127,9 +130,10 @@ export default function MusicPage() {
                                     </p>
 
                                     <button
-                                        onClick={() =>
+                                        onClick={(e) => {
+                                            e.stopPropagation();
                                             handleSelect(vendor.businessName)
-                                        }
+                                        }}
                                         className={`mt-5 w-full rounded-full border py-2 ${
                                             selections.music === vendor.businessName
                                                 ? "border-[#C9A227] bg-[#C9A227] text-white"
