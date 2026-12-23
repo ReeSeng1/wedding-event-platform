@@ -94,8 +94,11 @@ export default function PhotographyPage() {
                             return (
                                 <React.Fragment key={vendor.id}>
                                 <div
-                                  key={vendor.id}
-                                  className="overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm">
+                                    key={vendor.id}
+                                    onClick={() =>
+                                        router.push(`/find-vendors/photography/${vendor.id}`)
+                                    }
+                                    className="cursor-pointer overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm">
                                     <img src={vendor.portfolioImage || "/images/photography.png"} alt={vendorName} className="h-56 w-full object-contain bg-[#FAF9F6]" />
                                 </div>
                                 <div className="p-5">
@@ -111,7 +114,10 @@ export default function PhotographyPage() {
                                         </p>
                                     )}
                                     <button 
-                                       onClick={() => handleSelect(vendorName)}
+                                       onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSelect(vendorName)
+                                    }}
                                        className={`mt-5 w-full rounded-full border py-2 ${
                                         isSelected
                                            ? "border-[#C9A227] bg-[#C9A227] text-white"
