@@ -100,8 +100,11 @@ export default function VideographyPage() {
                     <div className="mt-12 grid gap-6 md:grid-cols-3">
                         {vendors.map((vendor) => (
                             <div
-                               key={vendor.id}
-                               className="overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm">
+                                key={vendor.id}
+                                onClick={() =>
+                                    router.push(`/find-vendors/videography/${vendor.id}`)
+                                }
+                                className="cursor-pointer overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm">
                                 {vendor.portfolioImage ? (
                                     <img src={vendor.portfolioImage} alt={vendor.businessName} className="h-56 w-full bg-[#FAF9F6] object-contain" />
                                 ) : (
@@ -128,9 +131,10 @@ export default function VideographyPage() {
                                     )}
                                     <button
                                        type="button"
-                                       onClick={() =>
+                                       onClick={(e) => {
+                                        e.stopPropagation();
                                         handleSelect(vendor.businessName)
-                                       }
+                                       }}
                                        className={`mt-5 w-full rounded-full border py-2 ${
                                         selections.videography === vendor.businessName
                                            ? "border-[#C9A227] bg-[#C9A227] text-white"
