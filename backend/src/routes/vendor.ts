@@ -1,4 +1,4 @@
-import { uploadVendorApplication, uploadPaymentScreenshot } from "../middleware/uploadMiddleware.js";
+import { uploadVendorApplication, uploadPaymentScreenshot, uploadWorkGalleryImages, } from "../middleware/uploadMiddleware.js";
 import { randomBytes } from "crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
@@ -180,6 +180,9 @@ router.post(
 
             const portfolioImageNames =
                 files?.portfolioImages?.map((file) => file.filename) || [];
+
+            const workGalleryImageNames =
+                files?.workGalleryImages?.map((file) => file.filename) || [];    
 
             // Convert comma-separated service areas into an array.
             const parsedServiceAreas = String(serviceAreas || "")
@@ -391,6 +394,7 @@ router.post(
                     portfolioDescription: portfolioDescription || "",
                     portfolioImage: portfolioImageNames[0] || "",
                     portfolioImages: portfolioImageNames,
+                    workGalleryImages: workGalleryImageNames,
                     portfolioUrl: portfolioUrl || "",
                     yearsExperience: parsedYearsExperience,
                     eventsCompleted: parsedEventsCompleted,
@@ -538,6 +542,7 @@ router.get("/vendors/me", requireVendor, async (req, res) => {
                 portfolioTitle: true,
                 portfolioDescription: true,
                 portfolioImage: true,
+                workGalleryImages: true,
                 status: true,
                 subscriptionStatus: true,
                 subscriptionPlan: true,
@@ -714,6 +719,92 @@ router.put("/vendors/me/portfolio", requireVendor, async (req, res) => {
         });
     }
 });
+router.post(
+    "/vendors/me/work-gallery",
+    requireVendor,
+    uploadWorkGalleryImages,
+    async (req, res) => {
+        try {
+            const authHeader = req.headers.authorization;
+            const token = authHeader!.split(" ")[1];
+            const secret = process.env.JWT_SECRET!;
+
+            const decoded = jwt.verify(token, secret) as {
+                vendorId: number;
+                role: string;
+            };
+
+            const files = req.files as Express.Multer.File[];
+
+            if (!files || files.length === 0) {
+                res.status(400).json({
+                    success: false,
+                    message: "Please select at least one image.",
+                });
+                return;
+            }
+
+            const existingVendor = await prisma.vendor.findUnique({
+                where: { id: decoded.vendorId },
+                select: {
+                    workGalleryImages: true,
+                },
+            });
+
+            if (!existingVendor) {
+                res.status(404).json({
+                    success: false,
+                    message: "Vendor not found.",
+                });
+                return;
+            }
+
+            const existingImages = existingVendor.workGalleryImages || [];
+
+            if (existingImages.length + files.length > 20) {
+                await Promise.all(
+                    files.map((file) =>
+                        fs.promises.unlink(file.path).catch(() => {})
+                    )
+                );
+
+                res.status(400).json({
+                    success: false,
+                    message: "Your Work Gallery can contain a maximum of 20 images.",
+                });
+                return;
+            }
+
+            const imageNames = files.map((file) => file.filename);
+
+            const vendor = await prisma.vendor.update({
+                where: { id: decoded.vendorId },
+                data: {
+                    workGalleryImages: {
+                        push: imageNames,
+                    },
+                },
+                select: {
+                    id: true,
+                    workGalleryImages: true,
+                },
+            });
+
+            res.status(200).json({
+                success: true,
+                message: "Work Gallery images uploaded successfully.",
+                vendor,
+            });
+        } catch (error) {
+            console.error("Failed to upload Work Gallery images:", error);
+
+            res.status(500).json({
+                success: false,
+                message: "Unable to upload Work Gallery images.",
+            });
+        }
+    }
+);
 router.post("/requests", async (req, res) => {
     try {
         const {
@@ -1098,12 +1189,37 @@ router.get("/vendors/public/:id", async (req, res) => {
                 category: true,
                 location: true,
                 description: true,
+
+                businessLogo: true,
+                yearEstablished: true,
+                instagram: true,
+                facebook: true,
+                tiktok: true,
+                website: true,
+
                 serviceName: true,
                 serviceDescription: true,
-                servicePrice: true,
+                minimumPrice: true,
+                maximumPrice: true,
+                pricingMethod: true,
+                serviceAreas: true,
+
                 portfolioTitle: true,
                 portfolioDescription: true,
                 portfolioImage: true,
+                portfolioImages: true,
+                workGalleryImages: true,
+                portfolioUrl: true,
+
+                yearsExperience: true,
+                eventsCompleted: true,
+
+                availabilityDays: true,
+                availabilityHours: true,
+                maxEventsPerDay: true,
+                advanceBookingDays: true,
+                cancellationPolicy: true,
+                travelsOutsideCity: true,
             },
         });
         if (!vendor) {

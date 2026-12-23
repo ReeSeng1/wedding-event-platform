@@ -58,6 +58,7 @@ model Vendor {
   portfolioDescription  String            @default("")
   portfolioImage        String            @default("")
   portfolioImages       String[]          @default([])
+  workGalleryImages     String[]          @default([])
   portfolioUrl          String            @default("")
   yearsExperience       Int?  
   eventsCompleted       Int?

@@ -97,6 +97,7 @@ export default function CakePage() {
                         {cakeVendors.map((vendor) => (
                             <div
                                 key={vendor.id}
+                                onClick={() => router.push(`/find-vendors/cakes/${vendor.id}`)}
                                 className="overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm"
                             >
                                 {vendor.portfolioImage ? (
@@ -128,9 +129,10 @@ export default function CakePage() {
                                     </p>
 
                                     <button
-                                        onClick={() =>
-                                            handleSelect(vendor.businessName)
-                                        }
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            handleSelect(vendor.businessName);
+                                        } }
                                         className={`mt-5 w-full rounded-full border py-2 ${
                                             selections.cake === vendor.businessName
                                                 ? "border-[#C9A227] bg-[#C9A227] text-white"

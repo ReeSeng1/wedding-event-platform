@@ -44,6 +44,7 @@ export default function VendorRegisterPage() {
     const [portfolioTitle, setPortfolioTitle] = useState("");
     const [portfolioDescription, setPortfolioDescription] = useState("");
     const [portfolioImages, setPortfolioImages] = useState<File[]>([]);
+    const [workGalleryImages, setWorkGalleryImages] = useState<File[]>([]);
     const [portfolioUrl, setPortfolioUrl] = useState("");
     const [yearsExperience, setYearsExperience] = useState("");
     const [eventsCompleted, setEventsCompleted] = useState("");
@@ -129,7 +130,11 @@ async function handleRegister() {
         setError("You can upload a maximum of 10 portfolio images.");
         return;
     }
-
+    
+    if (workGalleryImages.length > 20) {
+        setError("You can upload a maximum of 20 work gallery images.");
+        return;
+    }
     // Check that every uploaded file is within the 5 MB limit.
     const selectedFiles = [
         businessLogo,
@@ -138,6 +143,7 @@ async function handleRegister() {
         registrationDocument,
         verificationDocument,
         ...portfolioImages,
+        ...workGalleryImages,
     ].filter((file): file is File => file !== null);
 
     if (selectedFiles.some((file) => file.size > 5 * 1024 * 1024)) {
@@ -946,6 +952,24 @@ async function handleRegister() {
                         />
                         <p className="mt-1 text-xs text-gray-500">
                             Upload up to 10 JPG or PNG images, maximum 5 MB each.
+                        </p>
+                      </div>
+                      <div className="mt-5">
+                        <label className="text-sm font-medium text-[#2B2B2B]">
+                            Work Gallery
+                        </label>
+                        <input
+                            type="file"
+                            accept="image/png,image/jpeg"
+                            multiple
+                            onChange={(e) =>
+                                setWorkGalleryImages(Array.from(e.target.files || []))
+                            }
+                            className="mt-2 w-full rounded-xl text-[#2B2B2B] border border-[#E8E1CC] p-3"
+                        />
+                        <p className="mt-1 text-xs text-gray-500">
+                            Upload up to 20 JPG or PNG images showcasing your actual work,
+                            maximum 5 MB each.
                         </p>
                       </div>
                       <div className="mt-5">

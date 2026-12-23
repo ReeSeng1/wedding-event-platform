@@ -35,6 +35,7 @@ const privateFields = [
 const portfolioFields = [
     "businessLogo",
     "portfolioImages",
+    "workGalleryImages",
 ];
 
 const createFilename = (
@@ -100,7 +101,7 @@ export const uploadVendorApplication = multer({
     fileFilter,
     limits: {
         fileSize: 5 * 1024 * 1024,
-        files: 15,
+        files: 35,
     },
 }).fields([
     { name: "licenseDocument", maxCount: 1 },
@@ -109,7 +110,16 @@ export const uploadVendorApplication = multer({
     { name: "verificationDocument", maxCount: 1 },
     { name: "businessLogo", maxCount: 1 },
     { name: "portfolioImages", maxCount: 10 },
+    { name: "workGalleryImages", maxCount: 20 },
 ]);
+export const uploadWorkGalleryImages = multer({
+    storage,
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 20,
+    },
+}).array("workGalleryImages", 20);
 
 // Keep these exports temporarily for compatibility with existing routes.
 export const uploadPrivateDocuments = multer({

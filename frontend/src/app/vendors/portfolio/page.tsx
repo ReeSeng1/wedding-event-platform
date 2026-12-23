@@ -8,6 +8,8 @@ export default function VendorPortfolioPage() {
     const [portfolioDescription, setPortfolioDescription] = useState("");
     const [portfolioImage, setPortfolioImage] = useState("");
     const [imageZoom, setImageZoom] = useState(1);
+    const [workGalleryImages, setWorkGalleryImages] = useState<string[]>([]);
+    const [selectedGalleryImages, setSelectedGalleryImages] = useState<File[]>([]);
 
     useEffect(() => {
         async function loadPortfolio() {
@@ -37,6 +39,7 @@ export default function VendorPortfolioPage() {
                 setPortfolioTitle(data.vendor.portfolioTitle || "");
                 setPortfolioDescription(data.vendor.portfolioDescription || "");
                 setPortfolioImage(data.vendor.portfolioImage || "");
+                setWorkGalleryImages(data.vendor.workGalleryImages || []);
             } catch (error) {
                 console.error("Failed to load portfolio:", error);
                 alert("Unable to connect to the server. Please try again.");
@@ -138,6 +141,65 @@ export default function VendorPortfolioPage() {
             alert("Unable to connect to the server. Please try again.");
         }
     }
+    async function handleUploadGallery() {
+        const token = localStorage.getItem("everafterVendorToken");
+
+        if (!token) {
+            clearVendor();
+            window.location.href = "/vendors/login";
+            return;
+        }
+
+        if (selectedGalleryImages.length === 0) {
+            alert("Please select at least one image.");
+            return;
+        }
+
+        if (workGalleryImages.length + selectedGalleryImages.length > 20) {
+            alert("Your Work Gallery can contain a maximum of 20 images.");
+            return;
+        }
+
+        const formData = new FormData();
+
+        selectedGalleryImages.forEach((image) => {
+            formData.append("workGalleryImages", image);
+        });
+
+        try {
+            const response = await fetch(
+                "http://localhost:5000/api/vendors/me/work-gallery",
+                {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: formData,
+                }
+            );
+
+            const data = await response.json();
+
+            if (response.status === 401 || response.status === 403) {
+                clearVendor();
+                window.location.href = "/vendors/login";
+                return;
+            }
+
+            if (!response.ok) {
+                alert(data.message || "Unable to upload gallery images.");
+                return;
+            }
+
+            setWorkGalleryImages(data.vendor.workGalleryImages || []);
+            setSelectedGalleryImages([]);
+
+            alert("Work Gallery images uploaded successfully!");
+        } catch (error) {
+        console.error("Failed to upload gallery images:", error);
+        alert("Unable to connect to the server. Please try again.");
+    }
+}
 
     return (
         <main className="min-h-screen bg-[#F9F7F0] px-6 py-16">
@@ -241,6 +303,82 @@ export default function VendorPortfolioPage() {
                                     </p>
                                 </div>
                             )}
+                    </div>
+                    <div className="mt-8 border-t border-[#E8E1CC] pt-6">
+                        <h2 className="text-xl font-semibold text-[#2B2B2B]">
+                            Work Gallery
+                        </h2>
+                        <p className="mt-2 text-sm text-gray-500">
+                            Upload multiple pictures showcasing your previous work.
+                        </p>
+                        <input
+                            type="file"
+                            accept="image/png,image/jpeg"
+                            multiple
+                            onChange={(e) => {
+                                const files = Array.from(e.target.files || []);
+
+                                if (files.some((file) => file.size > 5 * 1024 * 1024)) {
+                                    alert("Each image must be 5 MB or smaller.");
+                                    e.target.value = "";
+                                    return;
+                                }
+
+                                if (workGalleryImages.length + files.length > 20) {
+                                    alert("Your Work Gallery can contain a maximum of 20 images.");
+                                    e.target.value = "";
+                                    return;
+                                }
+
+                                setSelectedGalleryImages(files);
+                            }}
+                            className="mt-4 w-full rounded-xl border border-[#E8E1CC] bg-white px-4 py-3 text-[#2B2B2B]"
+                            />
+
+                        <p className="mt-2 text-xs text-gray-500">
+                            Maximum 20 images in total. JPG and PNG only, 5 MB per image.
+                        </p>
+
+                        {selectedGalleryImages.length > 0 && (
+                            <p className="mt-3 text-sm text-[#2B2B2B]">
+                                {selectedGalleryImages.length} new image(s) selected.
+                            </p>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={handleUploadGallery}
+                            disabled={selectedGalleryImages.length === 0}
+                            className="mt-4 w-full rounded-full bg-[#C9A227] px-6 py-3 font-medium text-white hover:bg-[#B08D20] disabled:cursor-not-allowed disabled:bg-gray-300"
+                        >
+                            Upload Work Gallery Images
+                        </button>
+                        {workGalleryImages.length > 0 && (
+                            <div className="mt-6">
+                                <h3 className="mb-4 text-lg font-semibold text-[#2B2B2B]">
+                                    Uploaded Work
+                                </h3>
+
+                                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                                    {workGalleryImages.map((image, index) => (
+                                        <div
+                                            key={`${image}-${index}`}
+                                            className="overflow-hidden rounded-xl border border-[#E8E1CC] bg-[#FAF9F6]"
+                                        >
+                                            <img
+                                                src={`http://localhost:5000/uploads/portfolio/${image}`}
+                                                alt={`Work gallery image ${index + 1}`}
+                                                className="h-40 w-full object-cover"
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <p className="mt-3 text-xs text-gray-500">
+                                    {workGalleryImages.length} of 20 images uploaded.
+                                </p>
+                            </div>
+                        )}
                     </div>
                     <button
                         type="button"
