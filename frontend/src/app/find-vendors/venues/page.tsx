@@ -82,7 +82,10 @@ export default function VenuePage() {
                         {vendors.map((vendor) => (
                             <div
                                 key={vendor.id}
-                                className="overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm"
+                                onClick={() =>
+                                    router.push(`/find-vendors/venues/${vendor.id}`)
+                                }
+                                className="cursor-pointer overflow-hidden rounded-2xl border border-[#E8E1CC] bg-white shadow-sm"
                             >
                                 {vendor.portfolioImage ? (
                                     <img
@@ -119,9 +122,10 @@ export default function VenuePage() {
 
                                     <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={(e) => {
+                                            e.stopPropagation();
                                             handleSelect(vendor.businessName)
-                                        }
+                                        }}
                                         className={`mt-5 w-full rounded-full border py-2 ${
                                             selections.venue === vendor.businessName
                                                 ? "border-[#C9A227] bg-[#C9A227] text-white"
